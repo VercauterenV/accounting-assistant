@@ -8,6 +8,12 @@ on:
   # une a une en local pour savoir lesquelles tenaient.
   pull_request:
     branches: [main]
+  # nginx, openssl et le JRE viennent de l'image de base et des depots Alpine au
+  # moment du build: sans commit sur main, l'image publiee gardait indefiniment les
+  # versions vulnerables. Reconstruire chaque semaine y fait entrer les correctifs.
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
 
 # Le job build redeclare ce dont il a besoin; les autres n'ecrivent rien.
 permissions:
@@ -99,7 +105,7 @@ jobs:
 
       # Inutile sur une PR, ou rien n'est pousse: le jeton d'une PR Dependabot est
       # de toute facon en lecture seule et l'authentification echouerait.
-      - if: github.event_name == 'push'
+      - if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -109,7 +115,7 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.event_name != 'pull_request' }}
           build-args: APP_VERSION=${{ github.sha }}
           tags: |
             ghcr.io/vercauterenv/accounting-assistant:latest

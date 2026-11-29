@@ -22,7 +22,12 @@ RUN cd backend && ./gradlew --no-daemon bootJar -x test
 FROM eclipse-temurin:25-jre-alpine
 
 # su-exec: drops the Java process to PUID:PGID at runtime (see entrypoint.sh)
-RUN apk add --no-cache nginx su-exec
+# apk upgrade: the base image is a snapshot; without it, security fixes published by
+# Alpine since then (openssl, musl, busybox...) only arrive with the next base image.
+# nginx itself comes from the Alpine repository at build time, hence the weekly
+# rebuild scheduled in .github/workflows/docker.yml.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache nginx su-exec
 
 # Copy nginx config
 COPY nginx.conf /etc/nginx/http.d/default.conf
