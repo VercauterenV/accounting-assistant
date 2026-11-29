@@ -4,8 +4,11 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -23,12 +26,22 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int MAX_ATTEMPTS = 5;
     private static final long WINDOW_SECONDS = 15 * 60; // 15 minutes
 
+    /**
+     * Le meme appariement que celui de Spring MVC et Spring Security. Comparer
+     * getRequestURI() a la main ratait toutes les autres graphies du chemin
+     * (/api/auth/%6Cogin...): Spring les decode et les traite comme un login, si bien
+     * que ces tentatives atteignaient le controle du mot de passe sans etre comptees.
+     */
+    private static final RequestMatcher LOGIN =
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login");
+
     private final ConcurrentHashMap<String, AttemptRecord> attempts = new ConcurrentHashMap<>();
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String key = getClientIp(request) + ":" + request.getRequestURI();
+        // L'IP seule: avec l'URI dans la cle, chaque graphie du chemin ouvrait son propre quota.
+        String key = getClientIp(request);
 
         // Reservation atomique. Verifier puis incrementer apres coup laissait passer
         // autant de requetes concurrentes qu'un attaquant en lancait avant que la
@@ -73,9 +86,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        String method = request.getMethod();
-        return !("POST".equals(method) && path.equals("/api/auth/login"));
+        return !LOGIN.matches(request);
     }
 
     /** Remove expired entries every 15 minutes to prevent memory leaks. */

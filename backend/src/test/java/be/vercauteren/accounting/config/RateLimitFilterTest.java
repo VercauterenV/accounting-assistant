@@ -176,6 +176,30 @@ class RateLimitFilterTest {
     }
 
     /** Le filtre ne s'applique qu'au login. */
+    /**
+     * Spring decode le chemin avant d'y reconnaitre le login: %6C est un "l". Chaque
+     * graphie doit puiser dans le meme quota que l'URL normale, sinon il suffit d'en
+     * changer pour tenter des mots de passe sans limite.
+     */
+    @Test
+    void countsEveryEncodingOfTheLoginPathInTheSameQuota() throws Exception {
+        String[] paths = {"/api/auth/login", "/api/auth/%6Cogin", "/api/auth/%6cogin",
+            "/api/%61uth/login", "/api/auth/logi%6E"};
+        for (String path : paths) {
+            assertThat(attemptAt(path, "203.0.113.42")).isEqualTo(401);
+        }
+        assertThat(attemptAt("/api/auth/%6Cogin", "203.0.113.42")).isEqualTo(429);
+        assertThat(attempt("203.0.113.42", 401)).isEqualTo(429);
+    }
+
+    private int attemptAt(String path, String clientIp) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+        request.setRemoteAddr(clientIp);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, chainReturning(401));
+        return response.getStatus();
+    }
+
     @Test
     void ignoresEverythingButTheLoginEndpoint() throws Exception {
         MockHttpServletRequest other = new MockHttpServletRequest("GET", "/api/invoices");
