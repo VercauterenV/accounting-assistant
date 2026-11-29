@@ -21,6 +21,13 @@ RUN cd backend && ./gradlew --no-daemon bootJar -x test
 # Stage 3: Final image
 FROM eclipse-temurin:25-jre-alpine
 
+# Java4Shell (CVE-2026-114938): Temurin 25 n'est corrige qu'a partir de 25.0.5.1.
+# Le tag 25-jre-alpine est flottant; ce controle empeche qu'une image de base en
+# cache ou epinglee plus ancienne repasse un JRE vulnerable en production.
+RUN v="${JAVA_VERSION#jdk-}"; v="${v%%+*}"; \
+    echo "$v" | awk -F. '{ exit !(($1*1e9 + $2*1e6 + $3*1e3 + $4) >= 25000005001) }' \
+ || { echo "JRE $v vulnerable a Java4Shell (CVE-2026-114938): 25.0.5.1 minimum"; exit 1; }
+
 # su-exec: drops the Java process to PUID:PGID at runtime (see entrypoint.sh)
 # apk upgrade: the base image is a snapshot; without it, security fixes published by
 # Alpine since then (openssl, musl, busybox...) only arrive with the next base image.
