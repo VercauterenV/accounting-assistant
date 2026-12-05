@@ -3,6 +3,11 @@ package be.vercauteren.accounting.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -175,7 +180,56 @@ class RateLimitFilterTest {
         assertThat(throttled.get()).isEqualTo(concurrent - 5);
     }
 
-    /** Le filtre ne s'applique qu'au login. */
+    /**
+     * Le blocage dure le temps de la fenetre, pas davantage: passe le quart d'heure,
+     * le compteur repart de zero, et le nettoyage periodique oublie l'adresse.
+     */
+    @Test
+    void unblocksOnceTheWindowHasElapsed() throws Exception {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-05T10:00:00Z"));
+        filter = new RateLimitFilter(clock);
+        for (int i = 0; i < 5; i++) {
+            attempt("203.0.113.50", 401);
+        }
+        assertThat(attempt("203.0.113.50", 401)).isEqualTo(429);
+
+        clock.advance(Duration.ofMinutes(15).plusSeconds(1));
+        assertThat(attempt("203.0.113.50", 401)).isEqualTo(401);
+
+        clock.advance(Duration.ofMinutes(15).plusSeconds(1));
+        filter.cleanupExpiredEntries();
+        for (int i = 0; i < 5; i++) {
+            assertThat(attempt("203.0.113.50", 401)).isEqualTo(401);
+        }
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+
     /**
      * Spring decode le chemin avant d'y reconnaitre le login: %6C est un "l". Chaque
      * graphie doit puiser dans le meme quota que l'URL normale, sinon il suffit d'en
@@ -200,6 +254,7 @@ class RateLimitFilterTest {
         return response.getStatus();
     }
 
+    /** Le filtre ne s'applique qu'au login. */
     @Test
     void ignoresEverythingButTheLoginEndpoint() throws Exception {
         MockHttpServletRequest other = new MockHttpServletRequest("GET", "/api/invoices");

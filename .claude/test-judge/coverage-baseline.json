@@ -1,9 +1,9 @@
 {
   "backend": {
-    "tests": 250,
+    "tests": 251,
     "skipped": 0,
     "linePct": 98.92,
-    "branchPct": 90.63
+    "branchPct": 90.72
   },
   "frontend": {
     "tests": 129,

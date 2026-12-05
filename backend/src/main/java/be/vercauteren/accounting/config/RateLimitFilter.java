@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,6 +38,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final ConcurrentHashMap<String, AttemptRecord> attempts = new ConcurrentHashMap<>();
 
+    private final Clock clock;
+
+    public RateLimitFilter() {
+        this(Clock.systemUTC());
+    }
+
+    /** Horloge injectable: un test peut laisser s'ecouler la fenetre sans l'attendre. */
+    RateLimitFilter(Clock clock) {
+        this.clock = clock;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
@@ -48,7 +60,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // premiere ne soit comptee: le quota ne tenait plus des qu'on cessait de les
         // envoyer une a une.
         AttemptRecord record = attempts.compute(key, (k, existing) -> {
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             if (existing == null || isExpired(existing, now)) {
                 return new AttemptRecord(now, 1);
             }
@@ -72,7 +84,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private void reject(HttpServletResponse response, AttemptRecord record) throws IOException {
-        long elapsed = Instant.now().getEpochSecond() - record.windowStart.getEpochSecond();
+        long elapsed = clock.instant().getEpochSecond() - record.windowStart.getEpochSecond();
         long retryAfter = Math.max(WINDOW_SECONDS - elapsed, 1);
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader("Retry-After", String.valueOf(retryAfter));
@@ -92,7 +104,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** Remove expired entries every 15 minutes to prevent memory leaks. */
     @Scheduled(fixedRate = 15 * 60 * 1000)
     public void cleanupExpiredEntries() {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         attempts.entrySet().removeIf(entry -> isExpired(entry.getValue(), now));
     }
 
