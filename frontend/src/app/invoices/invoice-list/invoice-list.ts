@@ -36,6 +36,11 @@ export class InvoiceList implements OnInit {
   scanResult = signal<InboxScanResult | null>(null);
   scanning = signal(false);
 
+  /**
+   * Par date par defaut: les deux series y sont entremelees dans l'ordre ou les
+   * depenses sont arrivees, alors qu'un tri par numero les separe en deux blocs.
+   */
+  sortKey = signal<'date' | 'number'>('date');
   /** Les dernieres factures d'abord: c'est sur elles qu'on travaille. */
   sortAsc = signal(false);
   typeFilter = signal<InvoiceType | null>(null);
@@ -49,7 +54,7 @@ export class InvoiceList implements OnInit {
     return this.invoices()
       .filter(inv => type === null || inv.type === type)
       .filter(inv => series === null || inv.series === series)
-      .sort((a, b) => direction * this.compareByNumber(a, b));
+      .sort((a, b) => this.compare(a, b, direction));
   });
 
   /** Totaux des lignes affichees: ils suivent donc le filtre de type. */
@@ -63,24 +68,36 @@ export class InvoiceList implements OnInit {
     };
   });
 
-  toggleSort(): void {
-    this.sortAsc.update(asc => !asc);
+  /** Un clic sur la colonne deja triee inverse le sens; sur une autre, repart du plus recent. */
+  sortBy(key: 'date' | 'number'): void {
+    if (this.sortKey() === key) {
+      this.sortAsc.update(asc => !asc);
+    } else {
+      this.sortKey.set(key);
+      this.sortAsc.set(false);
+    }
   }
 
-  sortIndicator(): string {
+  sortIndicator(key: 'date' | 'number'): string {
+    if (this.sortKey() !== key) return '';
     return this.sortAsc() ? ' ▲' : ' ▼';
   }
 
   /**
-   * L'annee prime: une recherche multi-annees resterait sinon melangee. La serie
-   * vient ensuite, sinon 001 et D001 s'entremeleraient alors que leurs compteurs
-   * sont independants.
+   * L'annee prime: une recherche multi-annees resterait sinon melangee. Vient
+   * ensuite la date de reception si on trie par date, puis le numero. La serie
+   * ne suit pas le sens du tri: les factures restent devant les D, sinon un tri
+   * descendant ferait remonter toutes les D en tete. Comparer les dates ISO
+   * comme des chaines suffit, elles sont au format YYYY-MM-DD.
    */
-  private compareByNumber(a: Invoice, b: Invoice): number {
-    if (a.year !== b.year) return a.year - b.year;
+  private compare(a: Invoice, b: Invoice, direction: number): number {
+    if (a.year !== b.year) return direction * (a.year - b.year);
+    if (this.sortKey() === 'date' && a.receptionDate !== b.receptionDate) {
+      return direction * (a.receptionDate < b.receptionDate ? -1 : 1);
+    }
     if (a.series !== b.series) return a.series === 'INVOICE' ? -1 : 1;
-    if (a.number !== b.number) return a.number - b.number;
-    return (a.subNumber ?? 0) - (b.subNumber ?? 0);
+    if (a.number !== b.number) return direction * (a.number - b.number);
+    return direction * ((a.subNumber ?? 0) - (b.subNumber ?? 0));
   }
 
   searchActive = false;

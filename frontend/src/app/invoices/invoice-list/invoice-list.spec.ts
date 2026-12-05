@@ -19,11 +19,14 @@ describe('InvoiceList', () => {
   let confirmSpy: ReturnType<typeof vi.spyOn>;
 
   const rows = [
-    testInvoice({ id: 1, number: 2, year: 2026, amountIncVat: 10, amountExVat: null, vatAmount: null }),
-    testInvoice({ id: 2, number: 1, year: 2026, subNumber: 2, type: 'SALE', amountIncVat: 20 }),
-    testInvoice({ id: 3, number: 1, year: 2026, subNumber: 1, amountIncVat: null }),
-    testInvoice({ id: 4, number: 1, year: 2026, series: 'EXPENSE', amountIncVat: 5 }),
-    testInvoice({ id: 5, number: 9, year: 2025, amountIncVat: 1 }),
+    testInvoice({ id: 1, number: 2, year: 2026, receptionDate: '2026-03-10',
+      amountIncVat: 10, amountExVat: null, vatAmount: null }),
+    testInvoice({ id: 2, number: 1, year: 2026, subNumber: 2, receptionDate: '2026-02-01',
+      type: 'SALE', amountIncVat: 20 }),
+    testInvoice({ id: 3, number: 1, year: 2026, subNumber: 1, receptionDate: '2026-01-15', amountIncVat: null }),
+    // Meme date que la 2: la facture passe devant la D, quel que soit le sens.
+    testInvoice({ id: 4, number: 1, year: 2026, series: 'EXPENSE', receptionDate: '2026-02-01', amountIncVat: 5 }),
+    testInvoice({ id: 5, number: 9, year: 2025, receptionDate: '2025-12-20', amountIncVat: 1 }),
   ];
 
   beforeEach(() => {
@@ -59,17 +62,32 @@ describe('InvoiceList', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('lists the current year, latest first, ledgers kept apart', () => {
+  it('lists the latest received first, both series interleaved', () => {
     expect(list.years[0]).toBe(new Date().getFullYear());
     expect(list.years.at(-1)).toBe(2024);
     expect(list.suppliers()).toHaveLength(1);
 
-    expect(list.displayedInvoices().map(i => i.id)).toEqual([4, 1, 2, 3, 5]);
-    expect(list.sortIndicator()).toBe(' ▼');
+    expect(list.displayedInvoices().map(i => i.id)).toEqual([1, 2, 4, 3, 5]);
+    expect(list.sortIndicator('date')).toBe(' ▼');
+    expect(list.sortIndicator('number')).toBe('');
 
-    list.toggleSort();
+    list.sortBy('date');
+    expect(list.displayedInvoices().map(i => i.id)).toEqual([5, 3, 2, 4, 1]);
+    expect(list.sortIndicator('date')).toBe(' ▲');
+  });
+
+  it('sorts by number with the invoices always ahead of the D series', () => {
+    list.sortBy('number');
+    expect(list.displayedInvoices().map(i => i.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(list.sortIndicator('number')).toBe(' ▼');
+    expect(list.sortIndicator('date')).toBe('');
+
+    list.sortBy('number');
     expect(list.displayedInvoices().map(i => i.id)).toEqual([5, 3, 2, 1, 4]);
-    expect(list.sortIndicator()).toBe(' ▲');
+    expect(list.sortIndicator('number')).toBe(' ▲');
+
+    list.sortBy('date');
+    expect(list.sortAsc()).toBe(false);
   });
 
   it('filters by type and series, and the totals follow', () => {

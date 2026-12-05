@@ -126,13 +126,13 @@
       @if (searchActive) {
         <th>Année</th>
       }
-      <th class="sortable" (click)="toggleSort()">N°{{ sortIndicator() }}</th>
+      <th class="sortable" (click)="sortBy('number')">N°{{ sortIndicator('number') }}</th>
       <th>Type</th>
       <th>Fournisseur</th>
       <th class="text-right">TTC</th>
       <th class="text-right">HTVA</th>
       <th class="text-right">TVA</th>
-      <th>Date réception</th>
+      <th class="sortable" (click)="sortBy('date')">Date réception{{ sortIndicator('date') }}</th>
       <th>Date paiement</th>
       <th>Peppol</th>
       <th>Nom fichier</th>

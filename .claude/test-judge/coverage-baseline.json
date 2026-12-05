@@ -6,9 +6,9 @@
     "branchPct": 90.63
   },
   "frontend": {
-    "tests": 128,
+    "tests": 129,
     "skipped": 0,
     "linePct": 100,
-    "branchPct": 98.56
+    "branchPct": 98.58
   }
 }
