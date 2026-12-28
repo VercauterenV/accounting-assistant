@@ -31,7 +31,7 @@ invoice pre-filling by an LLM from the PDF.
 | Frontend | Angular 22 — standalone components, signals, lazy-loaded routes |
 | AI | Official Anthropic (Claude) and Google GenAI (Gemini) Java SDKs, PDFBox |
 | Tests | JUnit + Testcontainers (236 tests, ~99% line coverage) · Vitest (118 tests, 100% line coverage) |
-| Deployment | Single Docker image (nginx + JAR), GitHub Actions, self-hosted on a NAS |
+| Deployment | Single Docker image (nginx + JAR), GitHub Actions, self-hosted on a NAS behind a Cloudflare Tunnel |
 
 ## Why the LLM is called without a framework
 
@@ -69,6 +69,31 @@ docker compose up -d --build
 The app is served on <http://localhost:8080>, with the admin account defined in `.env`.
 
 > The user interface is in French (locale `fr-BE`).
+
+### Exposing it through a Cloudflare Tunnel
+
+In production no port is published: a dedicated `cloudflared` container, in the same
+compose file as the app, opens the tunnel.
+
+1. In the Cloudflare Zero Trust dashboard, **Networks → Tunnels → Create a tunnel**, type
+   *Cloudflared*. Put its token in `.env` as `CLOUDFLARE_TUNNEL_TOKEN`, then add a public
+   hostname: `accounting-assistant.<domain>` → `HTTP` `app:80`.
+2. Add the service to the production compose file:
+
+   ```yaml
+   cloudflared:
+     image: cloudflare/cloudflared:2026.12.1
+     command: tunnel --no-autoupdate run
+     restart: unless-stopped
+     environment:
+       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is missing from .env}
+     depends_on:
+       - app
+   ```
+
+3. Set `CORS_ALLOWED_ORIGINS=https://accounting-assistant.<domain>` in `.env` (no trailing
+   slash; the compose file only references the variable), pass it to the app, and leave
+   `SESSION_COOKIE_SECURE` at its default (`true`).
 
 ### Tests
 
